@@ -31,7 +31,7 @@ Actions:
           Value: "."
         # Exact trustabl release; "latest" runs the newest release at run time.
         - Name: VERSION
-          Value: "v0.1.17"
+          Value: "v0.1.18"
         - Name: SEVERITY_THRESHOLD
           Value: "none"
         - Name: RISK_SCORE_THRESHOLD
