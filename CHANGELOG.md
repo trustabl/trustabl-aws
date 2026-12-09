@@ -14,6 +14,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   moves only in a reviewed pull request. The download is still sha256-verified
   against the release `checksums.txt`. `VERSION=latest`, or any explicit
   `VERSION`, keeps working as before.
+- The default trustabl release moves to `v0.1.18` (was `v0.1.17`).
 
 ### Added
 
