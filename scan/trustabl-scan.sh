@@ -21,7 +21,7 @@
 # engine-bump workflow opens that pull request. VERSION=latest still opts into
 # the newest release. The buildspec and CodeCatalyst workflow repeat this value,
 # and test/run-tests.sh checks they agree.
-DEFAULT_VERSION="v0.1.18"
+DEFAULT_VERSION="v0.1.19"
 TARGET="${TARGET:-.}"
 VERSION="${VERSION:-$DEFAULT_VERSION}"
 DETECTORS="${DETECTORS:-}"
