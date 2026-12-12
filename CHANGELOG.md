@@ -8,20 +8,25 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **`VERSION` now defaults to trustabl `v0.1.16` instead of `latest`** in the
-  scanner, the CodePipeline buildspec and the CodeCatalyst workflow. A new
-  trustabl release no longer changes a pipeline's results on its own; the pin
-  moves only in a reviewed pull request. The download is still sha256-verified
-  against the release `checksums.txt`. `VERSION=latest`, or any explicit
-  `VERSION`, keeps working as before.
-- The default trustabl release moves to `v0.1.18` (was `v0.1.17`).
+- **`VERSION` now defaults to `latest`** in the scanner, the CodePipeline
+  buildspec and the CodeCatalyst workflow, so pipelines pick up new trustabl
+  releases automatically. Set `VERSION` to an exact tag (for example `v0.1.18`)
+  to pin. Explicit versions work as before, and the download is still
+  sha256-verified against the release `checksums.txt`.
+- `latest` is resolved through the github.com `releases/latest` redirect instead
+  of the GitHub REST API, so busy CI fleets no longer hit the 60-requests-an-hour
+  unauthenticated limit. It still skips prereleases. If the redirect fails the
+  scanner falls back to the API, and exits 2 with a clear message if both fail.
+  The resolved version is logged.
+
+### Removed
+
+- The `engine-bump` workflow: there is no default pin to move any more.
 
 ### Added
 
-- `engine-bump` workflow (weekly and on demand): opens a pull request that moves
-  the default pin when a newer trustabl release exists. It never merges.
-- Tests that an unset `VERSION` downloads the pinned release without querying
-  `releases/latest`, and that the buildspec and workflow pins match the scanner.
+- Tests for the redirect lookup, the API fallback, the both-fail exit, and that
+  the scanner, buildspec and workflow all default to `latest`.
 
 - `REPORT_ONLY=true` for evaluation-guide trials: publishes artifacts without
   gating, but still fails on scanner errors (exit 2). Replaces the documented

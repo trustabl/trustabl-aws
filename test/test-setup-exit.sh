@@ -51,6 +51,27 @@ if grep -q CURL_RAN "$LOG"; then
 fi
 echo "ok: VERSION with slash exits 2 without fetching"
 
+# ---- tag from the releases/latest redirect that would leave the path ----
+cat > "$STUB/curl" <<'EOF'
+#!/usr/bin/env bash
+if printf '%s' "$*" | grep -q 'releases/download'; then
+  echo "DOWNLOAD_RAN $*" >&2
+  exit 0
+fi
+printf 'https://github.com/trustabl/agent-reliability-analyzer/releases/tag/v1.0.0/../evil'
+exit 0
+EOF
+chmod +x "$STUB/curl"
+
+VERSION=latest run_scan
+expect_exit_2 "redirect tag path breakout"
+if grep -q DOWNLOAD_RAN "$LOG"; then
+  echo "binary fetch must not run when the redirect tag leaves the download path"
+  cat "$LOG"
+  exit 1
+fi
+echo "ok: redirect tag with slash exits 2 without downloading"
+
 # ---- tag_name from /releases/latest that would leave the path ----
 cat > "$STUB/curl" <<'EOF'
 #!/usr/bin/env bash
