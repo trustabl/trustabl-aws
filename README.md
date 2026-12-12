@@ -32,7 +32,7 @@ covers how to trial it and how to read what it reports.
 | Var | Default | Description |
 |---|---|---|
 | `TARGET` | `.` | Path or GitHub URL to scan. |
-| `VERSION` | `v0.1.18` | trustabl release to run: an exact tag, or `latest` for the newest release at run time. A pin without the `v` is accepted. See [Engine version](#engine-version). |
+| `VERSION` | `latest` | trustabl release to run: `latest` (the newest release, resolved at run time) or an exact tag such as `v0.1.18` to pin. A pin without the `v` is accepted. See [Engine version](#engine-version). |
 | `DETECTORS` | _(all)_ | Comma-separated SDK subset (`claude_sdk,openai_sdk,google_adk,...`). |
 | `BRANCH` | _(detected)_ | Branch label for the report. **Set this on CodePipeline** — see below. |
 | `DEBUG` | `false` | `true` turns on `set -x` command tracing. |
@@ -57,14 +57,18 @@ for Security Hub).
 
 ## Engine version
 
-By default the scanner runs one exact trustabl release, `v0.1.18`, and checks
-its sha256 against that release's `checksums.txt` before running it. A new
-trustabl release does not change your results until this repository moves the
-pin (each move is a reviewed pull request) and you re-vendor the files.
+By default (`VERSION=latest`) the scanner runs the newest trustabl release,
+resolved at run time, so your pipeline picks up new releases automatically. The
+resolved version is printed in the log (`Resolved latest trustabl release: ...`).
+The newest release is found through the github.com `releases/latest` redirect,
+which has no API rate limit and skips prereleases; if that fails the scanner
+falls back to the GitHub API, and fails with a clear message if both fail. The
+download is always checked against that release's `checksums.txt` sha256 before
+it runs.
 
-- Keep the default: leave `VERSION` as it is in the buildspec or workflow.
-- Always run the newest release: `VERSION=latest` (the default before the pin).
-- Run a specific release: `VERSION=v0.1.15`.
+- Follow the newest release: leave `VERSION` unset (or set `VERSION=latest`).
+- Pin a specific release: set `VERSION=v0.1.18` (an exact tag) in the buildspec
+  or workflow, or as an environment variable on the CodeBuild project.
 
 ## Why `BRANCH` matters on CodePipeline
 

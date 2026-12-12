@@ -29,9 +29,10 @@ Actions:
       Variables:
         - Name: TARGET
           Value: "."
-        # Exact trustabl release; "latest" runs the newest release at run time.
+        # "latest" runs the newest trustabl release, resolved at run time. Set an
+        # exact tag such as "v0.1.18" to pin one.
         - Name: VERSION
-          Value: "v0.1.18"
+          Value: "latest"
         - Name: SEVERITY_THRESHOLD
           Value: "none"
         - Name: RISK_SCORE_THRESHOLD

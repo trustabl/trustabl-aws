@@ -179,28 +179,40 @@ default_version() {
   sed -n 's/^DEFAULT_VERSION="\(.*\)"$/\1/p' "$SCANNER"
 }
 
-test_an_unset_version_runs_the_pinned_release() {
-  local pinned; pinned="$(default_version)"
-  if ! [[ "$pinned" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    fail "DEFAULT_VERSION '$pinned' is not an exact release tag"
-    return
-  fi
-  # Build this workspace's release under the pinned version, then blank VERSION
-  # so the scanner's own default applies.
-  local TEST_VERSION="$pinned"
+test_an_unset_version_resolves_latest_without_the_api() {
   local ws; ws="$(workspace)"
   run_scan "$ws" VERSION= STUB_CURL_LOG="$ws/curl.log"
   assert_eq "exit code" "$SCAN_EXIT" 0
-  assert_contains "report" "$SCAN_OUT" "Trustabl version: $pinned"
+  assert_contains "report" "$SCAN_OUT" "Resolved latest trustabl release: $TEST_VERSION"
+  assert_contains "report" "$SCAN_OUT" "Trustabl version: $TEST_VERSION"
   assert_contains "report" "$SCAN_OUT" "checksum verified"
-  assert_contains "curl log" "$(cat "$ws/curl.log")" "/releases/download/$pinned/"
-  assert_not_contains "curl log" "$(cat "$ws/curl.log")" "releases/latest"
+  assert_contains "curl log" "$(cat "$ws/curl.log")" "https://github.com/trustabl/agent-reliability-analyzer/releases/latest"
+  assert_contains "curl log" "$(cat "$ws/curl.log")" "/releases/download/$TEST_VERSION/"
+  assert_not_contains "curl log" "$(cat "$ws/curl.log")" "api.github.com"
 }
 
-test_the_buildspec_and_workflow_match_the_scanner_pin() {
-  local pinned; pinned="$(default_version)"
-  assert_contains "buildspec" "$(cat "$REPO_ROOT/codepipeline/buildspec.yml")" "VERSION: \"$pinned\""
-  assert_contains "workflow" "$(grep -A1 'Name: VERSION' "$REPO_ROOT/codecatalyst/workflows/trustabl.yaml")" "Value: \"$pinned\""
+test_latest_falls_back_to_the_api_when_the_redirect_fails() {
+  local ws; ws="$(workspace)"
+  run_scan "$ws" VERSION=latest STUB_REDIRECT_FAIL=1 STUB_CURL_LOG="$ws/curl.log"
+  assert_eq "exit code" "$SCAN_EXIT" 0
+  assert_contains "report" "$SCAN_OUT" "trying the GitHub API"
+  assert_contains "report" "$SCAN_OUT" "Trustabl version: $TEST_VERSION"
+  assert_contains "curl log" "$(cat "$ws/curl.log")" "api.github.com/repos/trustabl/agent-reliability-analyzer/releases/latest"
+}
+
+test_latest_fails_clearly_when_redirect_and_api_both_fail() {
+  local ws; ws="$(workspace)"
+  rm -f "$ws/release/latest"
+  run_scan "$ws" VERSION=latest STUB_REDIRECT_FAIL=1 STUB_ARGS_LOG="$ws/argv.log"
+  assert_eq "exit code" "$SCAN_EXIT" 2
+  assert_contains "reason" "$SCAN_OUT" "Could not resolve the latest trustabl release"
+  [ -f "$ws/argv.log" ] && fail "the engine ran without a resolved version"
+}
+
+test_the_default_is_latest_everywhere() {
+  assert_eq "scanner default" "$(default_version)" "latest"
+  assert_contains "buildspec" "$(cat "$REPO_ROOT/codepipeline/buildspec.yml")" 'VERSION: "latest"'
+  assert_contains "workflow" "$(grep -A1 'Name: VERSION' "$REPO_ROOT/codecatalyst/workflows/trustabl.yaml")" 'Value: "latest"'
 }
 
 test_the_branch_label_is_reported() {
@@ -244,8 +256,10 @@ it "a tampered release aborts before the engine runs"           test_a_tampered_
 it "an unfetchable checksums.txt aborts"                        test_an_unfetchable_checksums_file_aborts
 it "an asset missing from checksums.txt aborts"                 test_an_asset_missing_from_checksums_aborts
 it "a pinned VERSION skips the latest-release lookup"           test_a_pinned_version_skips_the_latest_lookup
-it "an unset VERSION runs the pinned default release"           test_an_unset_version_runs_the_pinned_release
-it "the buildspec and workflow pin the scanner's default"       test_the_buildspec_and_workflow_match_the_scanner_pin
+it "an unset VERSION resolves latest without the REST API"      test_an_unset_version_resolves_latest_without_the_api
+it "latest falls back to the API when the redirect fails"       test_latest_falls_back_to_the_api_when_the_redirect_fails
+it "latest fails clearly when redirect and API both fail"       test_latest_fails_clearly_when_redirect_and_api_both_fail
+it "the scanner, buildspec and workflow all default to latest"  test_the_default_is_latest_everywhere
 it "the branch label is reported"                               test_the_branch_label_is_reported
 it "an empty ScanResult is not scored"                          test_an_empty_scan_result_is_not_scored
 it "a truncated ScanResult is not scored"                       test_a_truncated_scan_result_is_not_scored

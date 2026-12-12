@@ -9,9 +9,11 @@ set -uo pipefail
 out=""
 url=""
 prev=""
+write_out=""
 for arg in "$@"; do
   case "$prev" in
     -o) out="$arg" ;;
+    -w) write_out="$arg" ;;
   esac
   case "$arg" in
     -*) ;;
@@ -21,6 +23,17 @@ for arg in "$@"; do
 done
 
 [ -n "${STUB_CURL_LOG:-}" ] && printf '%s\n' "$url" >> "$STUB_CURL_LOG"
+
+# The github.com /releases/latest redirect: real curl -L -w '%{url_effective}'
+# prints the final URL, .../releases/tag/<tag>. STUB_REDIRECT_FAIL=1 makes it
+# fail the way a blocked or unreachable github.com does. The API form
+# (api.github.com/.../releases/latest) is served from the file below instead.
+if [ "$write_out" = '%{url_effective}' ] && [[ "$url" == https://github.com/*/releases/latest ]]; then
+  [ -n "${STUB_REDIRECT_FAIL:-}" ] && exit 6
+  tag="$(sed -n 's/.*"tag_name":"\([^"]*\)".*/\1/p' "$STUB_RELEASE_DIR/latest")"
+  printf 'https://github.com/trustabl/agent-reliability-analyzer/releases/tag/%s' "${STUB_REDIRECT_TAG:-$tag}"
+  exit 0
+fi
 
 src="$STUB_RELEASE_DIR/$(basename "$url")"
 [ -f "$src" ] || exit 22

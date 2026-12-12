@@ -16,12 +16,12 @@
 #   BRANCH GITHUB_TOKEN DEBUG REPORT_ONLY SECURITY_HUB TRUSTABL_BIN_DIR
 
 # ---- inputs (env, with defaults) ----
-# The trustabl release to run when VERSION is unset. Pinned rather than "latest"
-# so a new release cannot change a pipeline's results until this pin moves; the
-# engine-bump workflow opens that pull request. VERSION=latest still opts into
-# the newest release. The buildspec and CodeCatalyst workflow repeat this value,
-# and test/run-tests.sh checks they agree.
-DEFAULT_VERSION="v0.1.18"
+# The trustabl release to run when VERSION is unset. "latest" is resolved at run
+# time, so a pipeline picks up each new trustabl release without anyone moving a
+# pin. Set VERSION to an exact tag (VERSION=v0.1.18) to hold a release. The
+# buildspec and CodeCatalyst workflow repeat this value, and test/run-tests.sh
+# checks they agree.
+DEFAULT_VERSION="latest"
 TARGET="${TARGET:-.}"
 VERSION="${VERSION:-$DEFAULT_VERSION}"
 DETECTORS="${DETECTORS:-}"
@@ -153,14 +153,33 @@ echo "Trustabl scanning branch: $BR"
 # ---- resolve version ----
 VER="$VERSION"
 if [ "$VER" = "latest" ]; then
-  VER=$(auth_curl -sSL https://api.github.com/repos/trustabl/agent-reliability-analyzer/releases/latest | jq -r '.tag_name // empty')
+  # Resolve through the github.com redirect, not the REST API: the API allows 60
+  # unauthenticated requests an hour per IP, which a busy CI fleet exhausts.
+  # /releases/latest redirects to /releases/tag/<tag> and skips prereleases.
+  # A plain curl on purpose: the token is for the API, not for github.com pages.
+  LATEST_URL=$(curl -sSL --max-time 30 -o /dev/null -w '%{url_effective}' \
+    https://github.com/trustabl/agent-reliability-analyzer/releases/latest 2>/dev/null || true)
+  VER=""
+  case "$LATEST_URL" in
+    */releases/tag/*) VER="${LATEST_URL##*/releases/tag/}"; VER="${VER%%[?#]*}" ;;
+  esac
+  if [ -z "$VER" ]; then
+    echo "Could not read the latest trustabl release from github.com; trying the GitHub API."
+    VER=$(auth_curl -sSL https://api.github.com/repos/trustabl/agent-reliability-analyzer/releases/latest | jq -r '.tag_name // empty' 2>/dev/null || true)
+  fi
+  if [ -z "$VER" ] || [ "$VER" = "null" ]; then
+    echo "Could not resolve the latest trustabl release (tried the github.com redirect and the GitHub API)."
+    echo "Set 'VERSION' to an exact tag such as v0.1.18, or set GITHUB_TOKEN."
+    exit 2
+  fi
+  echo "Resolved latest trustabl release: $VER"
 fi
 if [ -z "$VER" ] || [ "$VER" = "null" ]; then
   echo "Could not resolve trustabl version. Pin 'VERSION' to a tag, or set GITHUB_TOKEN."
   exit 2
 fi
 # One path segment only. A slash, '..', or URL metacharacter in a pin or in
-# tag_name from /releases/latest would change
+# tag resolved from /releases/latest would change
 # /releases/download/${VER}/${ASSET} and the local -o filename.
 if [[ "$VER" == */* || "$VER" == *\\* || "$VER" == *..* || "$VER" == *[[:space:]]* || "$VER" == *:* || "$VER" == *@* ]]; then
   echo "Invalid trustabl version. Pin VERSION to a single release tag."
